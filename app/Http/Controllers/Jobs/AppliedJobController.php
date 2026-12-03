@@ -118,6 +118,13 @@ class AppliedJobController extends Controller
         try {
             $user = Auth::user();
 
+            // only Individual / Job Seeker accounts apply; employers and administrators never apply as a job seeker
+            if (!$user || $user->role_code !== 'DEF-USERS') {
+                DB::rollBack();
+                return response()->json(['success' => false,
+                    'message' => 'Only Individual / Job Seeker accounts can apply for jobs. Employer and administrator accounts cannot submit applications.'], 403);
+            }
+
             // drafts and unknown jobs can't be applied to
             $job = \App\Models\Jobs\JobPosting::where('transNo', (string) $request->input('transNo'))->first();
             if (!$job || $job->recordstatus !== 'active') {
@@ -182,6 +189,7 @@ class AppliedJobController extends Controller
                 }],
                 'transNo'       => 'required|string|max:50',
                 'resume_pdf'    => $cvRule . '|file|mimes:pdf|max:5120',
+                'cover_letter'  => 'nullable|string|max:5000',
                 'answers'       => 'nullable|array',
                 'answers.*.question_id' => 'required|integer',
                 'answers.*.answer_text' => 'nullable|string',
@@ -284,6 +292,7 @@ class AppliedJobController extends Controller
                 'code'          => $user->code,
                 'role_code'     => $user->role_code,
                 'fullname'      => $user->fullname,
+                'cover_letter'  => isset($validated['cover_letter']) && trim($validated['cover_letter']) !== '' ? trim($validated['cover_letter']) : null,
             ]);
 
             /*
@@ -369,9 +378,19 @@ class AppliedJobController extends Controller
                 if ($fresh) { \App\Services\Recruitment\RecruitmentPipeline::notify($fresh, 'received', null); }
             } catch (\Throwable $e) { \Log::warning('Application received notice failed: ' . $e->getMessage()); }
 
+            $appliedAt = DB::table('applied_jobs')->where('applied_id', $appliedId)->value('created_at');
+
             return response()->json([
                 'success' => true,
-                'message' => 'Job application submitted successfully.'
+                'message' => 'Job application submitted successfully.',
+                'application' => [
+                    'id' => $appliedId,
+                    'reference' => 'APP-' . str_pad((string) $appliedId, 6, '0', STR_PAD_LEFT),   // same format as My Applications
+                    'job_name' => $job->job_name,
+                    'company' => $job->company,
+                    'status' => 'applied_active',
+                    'applied_at' => $appliedAt,
+                ],
             ], 201);
         } catch (\Illuminate\Validation\ValidationException $e) {
 
@@ -382,6 +401,16 @@ class AppliedJobController extends Controller
                 'message' => 'Validation failed.',
                 'errors' => $e->errors()
             ], 422);
+        } catch (\Illuminate\Database\QueryException $e) {
+
+            DB::rollBack();
+
+            // the (transNo, code) unique index: a second request that slipped past the check above
+            if (($e->errorInfo[1] ?? null) === 1062) {
+                return response()->json(['success' => false, 'message' => 'You have already applied for this job.'], 409);
+            }
+
+            return response()->json(['success' => false, 'message' => 'Something went wrong.', 'error' => $e->getMessage()], 500);
         } catch (\Exception $e) {
 
             DB::rollBack();
@@ -392,6 +421,18 @@ class AppliedJobController extends Controller
                 'error' => $e->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * POST jobs/{transNo}/apply: the same application as saveAppliedJob, with the job taken from the address.
+     * Every rule (DEF-USERS only, published and open job, deadline, limit, duplicates, CV) is enforced there.
+     */
+    public function applyToJob(Request $request, string $transNo)
+    {
+        $job = JobPosting::where('transNo', $transNo)->first(['job_name']);
+        $request->merge(['transNo' => $transNo, 'job_name' => $request->input('job_name', $job->job_name ?? '')]);
+
+        return $this->saveAppliedJob($request);
     }
 
     public function getAppliedJob()

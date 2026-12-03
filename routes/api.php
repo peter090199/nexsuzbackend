@@ -77,6 +77,10 @@
     Route::get('getByPlanpublic/{planId}', [UserPlanDetailsController::class, 'getByPlanPublic']);
 
     Route::get('getActiveJobsByPublic', [JobListController::class, 'getActiveJobsByPublic']);
+    // PUBLIC job board (no sign-in): only published, still-open jobs; see PublicJobController
+    Route::get('public/jobs', [\App\Http\Controllers\Jobs\PublicJobController::class, 'index'])->middleware('throttle:120,1');
+    Route::get('public/jobs/{slug}', [\App\Http\Controllers\Jobs\PublicJobController::class, 'show'])->middleware('throttle:120,1');
+    Route::get('public/recruiters/{key}', [\App\Http\Controllers\Jobs\PublicJobController::class, 'recruiter'])->middleware('throttle:120,1');
     Route::get('searchUsersBypublic', [UserController::class, 'searchUsersBypublic']);
 
     Route::post('send-message', function (Request $request) {
@@ -427,6 +431,8 @@
         Route::get('getQuestions/{jobId}', [QuestionController::class, 'getQuestionById']);
         Route::delete('deleteQuestionById/{question_id}', [QuestionController::class, 'deleteQuestionById']);
         // MY JOB APPLICATIONS (DEF-USERS only, own applications, read only)
+        // the job seeker's application history under the name the public job flow uses (same data as my-applications)
+        Route::get('individual/applications', [\App\Http\Controllers\Jobs\MyApplicationsController::class, 'index'])->middleware('cvwriter');
         Route::middleware('cvwriter')->prefix('my-applications')->group(function () {
             Route::get('/', [\App\Http\Controllers\Jobs\MyApplicationsController::class, 'index']);
             Route::get('/{id}', [\App\Http\Controllers\Jobs\MyApplicationsController::class, 'show'])->whereNumber('id');
@@ -434,6 +440,8 @@
 
         //AppliedJobs
         Route::post('saveAppliedJob', [AppliedJobController::class, 'saveAppliedJob'])->middleware('planfeature:APPLY_JOBS');
+        // the same application, addressed by the job (DEF-USERS only: enforced in AppliedJobController)
+        Route::post('jobs/{transNo}/apply', [AppliedJobController::class, 'applyToJob'])->middleware('planfeature:APPLY_JOBS');
         Route::get('getAppliedJob', [AppliedJobController::class, 'getAppliedJob']);
         Route::get('getAppliedJobByTransNo/{transNo}', [AppliedJobController::class, 'getAppliedJobByTransNo']);
         Route::get('getInterviewAppliedJobs', [AppliedJobController::class, 'getInterviewAppliedJobs']);

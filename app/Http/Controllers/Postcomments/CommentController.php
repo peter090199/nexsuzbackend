@@ -29,7 +29,7 @@ use Illuminate\Validation\Rule;
  */
 class CommentController extends Controller
 {
-    private static function defaultPic(): string { return Storage::disk('public')->url('uploads/DEFAULTPROFILE/DEFAULTPROFILE.png'); }
+    private static function defaultPic(): string { return \App\Helpers\MediaUrl::defaultAvatar(); }
     private const DUPLICATE_WINDOW_SECONDS = 5;
 
     // ------------------------------------------------------------------ helpers

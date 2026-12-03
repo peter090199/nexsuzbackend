@@ -31,10 +31,13 @@ class MyApplicationsTest extends TestCase
     /** an application to a job that does not exist (no jobPosting row needed: the list still shows it) */
     private function apply(User $u, string $status, string $job = 'Tester'): int
     {
-        $id = DB::table('applied_jobs')->insertGetId(['transNo' => 'TR-TEST-' . $u->code, 'job_name' => $job, 'email' => $u->email,
+        // one application per person per job (unique index), so each test application gets its own job
+        static $n = 0;
+        $transNo = 'TR-TEST-' . $u->code . '-' . (++$n);
+        $id = DB::table('applied_jobs')->insertGetId(['transNo' => $transNo, 'job_name' => $job, 'email' => $u->email,
             'country_code' => '63', 'phone_number' => '1', 'code' => $u->code, 'role_code' => 'DEF-USERS', 'fullname' => $u->fullname,
             'applied_status' => $status, 'created_at' => now()->subDays(3), 'updated_at' => now()->subDays(3)]);
-        DB::table('application_status_history')->insert(['applied_id' => $id, 'transNo' => 'TR-TEST-' . $u->code, 'from_status' => null,
+        DB::table('application_status_history')->insert(['applied_id' => $id, 'transNo' => $transNo, 'from_status' => null,
             'to_status' => 'applied_active', 'reason' => 'Application received', 'source' => 'applicant', 'created_at' => now()->subDays(3)]);
 
         return $id;

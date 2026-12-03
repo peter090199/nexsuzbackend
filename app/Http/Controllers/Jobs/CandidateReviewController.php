@@ -155,6 +155,7 @@ class CandidateReviewController extends Controller
                 'fullname' => $app->fullname, 'email' => $app->email, 'phone' => trim('+' . $app->country_code . ' ' . $app->phone_number),
                 'status' => $app->applied_status ?: 'applied_active', 'status_label' => Pipeline::label($app->applied_status ?: 'applied_active'),
                 'applied_at' => $app->created_at, 'photo' => $profile->photo_pic ?? null,
+                'cover_letter' => $app->cover_letter ?? null,
             ],
             'cv' => [
                 'personal' => ['name' => $app->fullname, 'email' => $app->email, 'phone' => trim('+' . $app->country_code . ' ' . $app->phone_number),

@@ -249,7 +249,7 @@ class ProfilePhotosApiTest extends TestCase
         $this->assertSame(url('storage/uploads/702/coverphoto/u3/3.png'), $d['coverphoto']);
         $this->assertSame(url('storage/uploads/posts/702/u/4.jpg'), $d['path_url']);
         $this->assertSame(url('storage/uploads/comments/702/5.png'), $d['attachment_url']);
-        $this->assertSame(url('storage/uploads/DEFAULTPROFILE/DEFAULTPROFILE.png'), $d['default']);
+        $this->assertSame(url('images/default-profile.png'), $d['default']);   // the avatar shipped with the code
         $this->assertSame(url('storage/uploads/1/cvphoto/u/a.jpg'), $d['nested'][0]['photo_pic']);
     }
 
@@ -294,8 +294,9 @@ class ProfilePhotosApiTest extends TestCase
         $this->assertSame(url('storage/uploads/5/coverphoto/u/c.jpg'), $d['real']['coverphoto']);
     }
 
-    public function test_the_default_avatar_exists_so_that_rewritten_default_urls_resolve(): void
+    public function test_the_default_avatar_ships_with_the_code_so_no_upload_is_needed(): void
     {
-        $this->assertFileExists(storage_path('app/public/uploads/DEFAULTPROFILE/DEFAULTPROFILE.png'));
+        $this->assertFileExists(public_path(\App\Helpers\MediaUrl::DEFAULT_AVATAR));
+        $this->assertSame(url('images/default-profile.png'), \App\Helpers\MediaUrl::defaultAvatar());
     }
 }
