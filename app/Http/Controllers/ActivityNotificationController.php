@@ -139,7 +139,7 @@ class ActivityNotificationController extends Controller
 
         // ---- jobs (read from applied_jobs / jobPosting; updated_at moves when the status changes) ----
         if ($prefs['job_applications']) {
-            DB::table('applied_jobs as aj')->join('jobPosting as jp', 'aj.transNo', '=', 'jp.transNo')
+            DB::table('applied_jobs as aj')->join('jobposting as jp', 'aj.transNo', '=', 'jp.transNo')
                 ->where('jp.code', $code)->where('aj.code', '<>', (string) $code)->where('aj.created_at', '>=', $since)
                 ->orderByDesc('aj.created_at')->limit(self::PER_CATEGORY)
                 ->get(['aj.applied_id', 'aj.code as actor', 'aj.job_name', 'aj.created_at'])
@@ -150,7 +150,7 @@ class ActivityNotificationController extends Controller
         }
 
         // status changes on MY applications; the actor is the employer who owns the posting
-        $mine = fn () => DB::table('applied_jobs as aj')->join('jobPosting as jp', 'aj.transNo', '=', 'jp.transNo')
+        $mine = fn () => DB::table('applied_jobs as aj')->join('jobposting as jp', 'aj.transNo', '=', 'jp.transNo')
             ->where('aj.code', (string) $code)->where('aj.updated_at', '>=', $since)
             ->orderByDesc('aj.updated_at')->limit(self::PER_CATEGORY);
         $push = fn ($rows, string $prefix, string $type, string $text) => $rows->each(fn ($r) => $items->push([

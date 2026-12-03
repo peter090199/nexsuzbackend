@@ -20,7 +20,7 @@ class MyApplicationsController extends Controller
     private function mine()
     {
         return DB::table('applied_jobs as aj')
-            ->leftJoin('jobPosting as jp', 'aj.transNo', '=', 'jp.transNo')
+            ->leftJoin('jobposting as jp', 'aj.transNo', '=', 'jp.transNo')
             ->where('aj.code', (string) Auth::user()->code);
     }
 

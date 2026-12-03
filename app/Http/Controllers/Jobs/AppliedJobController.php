@@ -440,7 +440,7 @@ class AppliedJobController extends Controller
         $user = Auth::user();
 
         $results = DB::table('applied_jobs as aj')
-            ->join('jobPosting as jp', 'aj.transNo', '=', 'jp.transNo')
+            ->join('jobposting as jp', 'aj.transNo', '=', 'jp.transNo')
             ->select(
                 'jp.transNo',
                 'aj.code',
@@ -486,7 +486,7 @@ class AppliedJobController extends Controller
         $user = Auth::user();
 
         $results = DB::table('applied_jobs as aj')
-            ->leftJoin('jobPosting as jp', 'aj.transNo', '=', 'jp.transNo')
+            ->leftJoin('jobposting as jp', 'aj.transNo', '=', 'jp.transNo')
             ->select(
                 'aj.transNo',
                 'aj.code',
@@ -534,7 +534,7 @@ class AppliedJobController extends Controller
         $user = Auth::user();
 
         $results = DB::table('applied_jobs as aj')
-            ->leftJoin('jobPosting as jp', 'aj.transNo', '=', 'jp.transNo')
+            ->leftJoin('jobposting as jp', 'aj.transNo', '=', 'jp.transNo')
             ->select(
                 'jp.transNo',
                 'aj.code',
@@ -591,7 +591,7 @@ class AppliedJobController extends Controller
         $user = Auth::user();
 
         $results = DB::table('applied_jobs as aj')
-            ->join('jobPosting as jp', 'aj.transNo', '=', 'jp.transNo')
+            ->join('jobposting as jp', 'aj.transNo', '=', 'jp.transNo')
             ->select(
                 'jp.transNo',
                 'aj.code',
@@ -638,7 +638,7 @@ class AppliedJobController extends Controller
         $user = Auth::user();
 
         $results = DB::table('applied_jobs as aj')
-            ->join('jobPosting as jp', 'aj.transNo', '=', 'jp.transNo')
+            ->join('jobposting as jp', 'aj.transNo', '=', 'jp.transNo')
             ->select(
                 'jp.transNo',
                 'aj.code',
@@ -684,7 +684,7 @@ class AppliedJobController extends Controller
     //     $user = Auth::user();
 
     //     $results = DB::table('applied_jobs as aj')
-    //         ->leftJoin('jobPosting as jp', 'aj.transNo', '=', 'jp.transNo')
+    //         ->leftJoin('jobposting as jp', 'aj.transNo', '=', 'jp.transNo')
     //         ->select(
     //             'jp.transNo',
     //             'aj.code',
