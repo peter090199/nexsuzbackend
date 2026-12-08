@@ -67,6 +67,7 @@ class ContactInquiryController extends Controller
             'id' => $m->id, 'direction' => $m->direction, 'from_email' => $m->from_email, 'from_name' => $m->from_name, 'to_email' => $m->to_email, 'subject' => $m->subject,
             'body' => $m->body, 'is_html' => $m->is_html, 'status' => $m->status, 'error' => $m->error, 'created_at' => $m->created_at?->toIso8601String(),
             'sent_by' => $m->sent_by_code ? ($names[$m->sent_by_code] ?? $m->sent_by_code) : null,
+            'source' => $m->source,
             'attachments' => collect($m->attachments ?? [])->values()->map(fn ($a, $n) => ['index' => $n, 'name' => $a['name'], 'size' => $a['size'], 'mime' => $a['mime']])->all(),
         ];
     }
@@ -102,6 +103,22 @@ class ContactInquiryController extends Controller
         return response()->json(['success' => true, 'data' => $page->getCollection()->map(fn ($i) => $this->row($i, $names))->all(),
             'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()], 'unread' => $this->unread(),
             'counts' => ContactInquiry::whereNull('archived_at')->selectRaw('status, count(*) c')->groupBy('status')->pluck('c', 'status')->all()]);
+    }
+
+    /** GET contact-inquiries/mailbox : is reading email replies set up, and how did the last check go (no secrets) */
+    public function mailbox(\App\Services\ContactInboxService $inbox): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $inbox->status()]);
+    }
+
+    /** POST contact-inquiries/check-mail : read the business mailbox now and add the visitors' email answers */
+    public function checkMail(\App\Services\ContactInboxService $inbox): JsonResponse
+    {
+        $r = $inbox->check();
+        Log::info('contact-inquiry: mailbox checked', ['by' => $this->me(), 'ok' => $r['ok'], 'added' => $r['added']]);
+
+        return response()->json(['success' => $r['ok'], 'message' => $r['message'], 'added' => $r['added'], 'checked' => $r['checked'],
+            'unread' => $this->unread(), 'mailbox' => $inbox->status()], $r['ok'] ? 200 : 503);
     }
 
     /** GET contact-inquiries/unread-count : the sidebar badge */
@@ -207,12 +224,21 @@ class ContactInquiryController extends Controller
         }
 
         $subject = trim((string) $request->input('subject'));
-        $result = $this->mail->deliverReply($i->email, $i->name, $subject, $html, $stored);
+        // the inquiry number in the subject lets the visitor's email answer find its way back (ContactInboxService)
+        if ($i->inquiry_no && stripos($subject, $i->inquiry_no) === false) {
+            $subject = Str::limit($subject, 190 - strlen($i->inquiry_no) - 3, '') . ' [' . $i->inquiry_no . ']';
+        }
+        // our own Message-ID, and the earlier ones of this conversation, so mail apps thread it and answers match exactly
+        $domain = Str::after((string) config('mail.contact_from.address'), '@') ?: 'nexsuz.local';
+        $messageId = 'inq' . $i->id . '.' . Str::lower(Str::random(20)) . '@' . $domain;
+        $references = ContactInquiryMessage::where('inquiry_id', $i->id)->whereNotNull('message_id')->orderBy('id')->pluck('message_id')->take(-20)->values()->all();
+        $result = $this->mail->deliverReply($i->email, $i->name, $subject, $html, $stored, $messageId, $references);
 
         $msg = ContactInquiryMessage::create([
             'inquiry_id' => $i->id, 'direction' => 'out', 'from_email' => (string) config('mail.contact_from.address'), 'from_name' => (string) config('mail.contact_from.name'),
             'to_email' => $i->email, 'subject' => $subject, 'body' => $html, 'is_html' => true, 'status' => $result['ok'] ? 'sent' : 'failed',
             'error' => $result['ok'] ? null : $result['message'], 'sent_by_code' => $this->me(), 'attachments' => $stored ?: null,
+            'message_id' => $result['ok'] ? $messageId : null,
         ]);
         $i->last_activity_at = now();
         if ($result['ok']) {            // only a delivered reply moves the inquiry to Replied

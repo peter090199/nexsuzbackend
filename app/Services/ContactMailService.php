@@ -128,12 +128,12 @@ class ContactMailService
      * Send an administrator's reply to a visitor from the business mailbox. Returns ok or a clear, secret-free message.
      * @param array<int,array{name:string,mime:string,path:string}> $files on the private disk
      */
-    public function deliverReply(string $to, string $name, string $subject, string $html, array $files = []): array
+    public function deliverReply(string $to, string $name, string $subject, string $html, array $files = [], ?string $messageId = null, array $references = []): array
     {
         if (!$this->configured()) { return ['ok' => false, 'message' => 'Email sending is not set up on the server, so the reply was not sent. Missing in .env: ' . implode(', ', $this->missing()) . '.']; }
         if (!filter_var((string) config('mail.contact_from.address'), FILTER_VALIDATE_EMAIL)) { return ['ok' => false, 'message' => 'The business sender email is not configured.']; }
         try {
-            Mail::mailer('contact')->send(new \App\Mail\ContactReply($to, $name, $subject, $html, $files));
+            Mail::mailer('contact')->send(new \App\Mail\ContactReply($to, $name, $subject, $html, $files, $messageId, $references));
 
             return ['ok' => true, 'message' => 'Sent'];
         } catch (Throwable $e) {

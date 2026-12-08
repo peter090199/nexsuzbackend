@@ -34,6 +34,8 @@ class JobTemplate extends Model
 
     public const FONTS = ['verdana', 'system', 'georgia', 'trebuchet', 'tahoma', 'times', 'courier'];
     public const LAYOUTS = ['single', 'two_column', 'sidebar'];
+    /** how the job sections look on phones (under 620px wide); missing = stacked, the original look */
+    public const MOBILE_LAYOUTS = ['stacked', 'cards', 'compact', 'tabs'];
     public const BUTTON_STYLES = ['filled', 'outline', 'soft'];
     public const BUTTON_SHAPES = ['square', 'rounded', 'pill'];
     public const HEADER_STYLES = ['gradient', 'solid', 'plain'];

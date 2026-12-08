@@ -106,6 +106,20 @@ class ActivityNotificationController extends Controller
                 ]));
         }
 
+        // someone shared my post to their feed (only shares I may see: a Private share is not announced)
+        if ($prefs['post_reactions']) {
+            DB::table('posts as s')->join('posts as p', 'p.id', '=', 's.shared_post_id')
+                ->where('s.is_repost', 1)->where('p.code', $code)->where('s.code', '<>', $code)
+                ->whereIn('s.status', [\App\Helpers\PostVisibility::PUBLIC, \App\Helpers\PostVisibility::FRIENDS])
+                ->where('s.created_at', '>=', $since)->orderByDesc('s.created_at')->limit(self::PER_CATEGORY)
+                ->get(['s.id', 's.code as actor', 's.posts_uuid', 's.status', 's.created_at'])
+                ->filter(fn ($r) => \App\Helpers\PostVisibility::canView($r->actor, $r->status, $code))
+                ->each(fn ($r) => $items->push([
+                    'id' => 'sh-' . $r->id, 'type' => 'share', 'actor_code' => $r->actor, 'post_uuid' => $r->posts_uuid,
+                    'text' => 'shared your post', 'created_at' => $r->created_at,
+                ]));
+        }
+
         if ($prefs['post_comments']) {
             DB::table('commentposts as c')->join('posts as p', 'p.posts_uuid', '=', 'c.post_uuidOrUind')
                 ->where('p.code', $code)->where('c.code', '<>', $code)->where('c.created_at', '>=', $since)

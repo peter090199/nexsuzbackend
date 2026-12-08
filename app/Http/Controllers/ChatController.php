@@ -234,7 +234,7 @@ class ChatController extends Controller
 
         $messages = $lastIds ? DB::table('messages')->whereIn('id', $lastIds)->get(['id', 'sender_id', 'receiver_id', 'message', 'is_read', 'created_at'])->keyBy('id') : collect();
         $users = $peerIds ? DB::table('users')->whereIn('id', $peerIds)
-            ->select('id', 'code', 'fullname', 'is_online', 'status',
+            ->select('id', 'code', 'fullname', 'role_code', 'is_online', 'status',
                 DB::raw('(SELECT photo_pic FROM userprofiles WHERE userprofiles.code = users.code LIMIT 1) AS photo_pic'))
             ->get()->keyBy('id') : collect();
 
@@ -250,6 +250,7 @@ class ChatController extends Controller
                 'blocked' => \App\Services\BlockService::isBlocked(Auth::user()->code, $u->code),   // UI: history stays, sending is off
                 'code' => $u->code,
                 'fullname' => $u->fullname,
+                'role_code' => $u->role_code,      // the profile button opens the right page (job seeker / company)
                 'photo_pic' => $u->photo_pic,
                 'is_online' => (bool) $u->is_online,
                 'unread_count' => (int) $r->unread,

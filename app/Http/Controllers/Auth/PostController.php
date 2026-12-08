@@ -107,6 +107,9 @@ class PostController extends Controller
                     }
                 }
 
+                // reposts: the original inside, share counts, saved state and the post's links
+                $result = \App\Helpers\PostSharing::decorate(array_values($result), $authCode);
+
                 return response()->json([
                     'success' => true,
                     'data' => array_values($result),

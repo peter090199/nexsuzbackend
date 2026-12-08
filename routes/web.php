@@ -24,6 +24,9 @@ Route::get('/', function () {
 
 Broadcast::routes(['middleware' => ['auth:api']]);
 
+// shared post link: link-preview bots get Open Graph tags (public posts only), people are redirected to the app's post page
+Route::get('/p/{uuid}', [\App\Http\Controllers\Posts\PostShareController::class, 'og'])->whereUuid('uuid')->middleware('throttle:120,1');
+
 // Sample pusher notify realtime
 Route::get('/pusher', function () {
     return view('pusher');

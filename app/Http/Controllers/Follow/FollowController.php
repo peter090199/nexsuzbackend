@@ -226,6 +226,9 @@ class FollowController extends Controller
             ];
         }
 
+        // reposts: the original inside, share counts, saved state and the post's links
+        $result = \App\Helpers\PostSharing::decorate($result, $currentUserCode);
+
         return response()->json([
             'success' => true,
             'data' => $result

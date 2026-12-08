@@ -213,6 +213,7 @@ class JobTemplateController extends Controller
             'theme.headerStyle'     => 'required|in:' . implode(',', JobTemplate::HEADER_STYLES),
             'theme.backgroundStyle' => 'required|in:' . implode(',', JobTemplate::BACKGROUND_STYLES),
             'theme.layout'          => 'required|in:' . implode(',', JobTemplate::LAYOUTS),
+            'theme.mobileLayout'    => 'nullable|in:' . implode(',', JobTemplate::MOBILE_LAYOUTS),
 
             'sections'           => 'required|array|min:1|max:' . count(JobTemplate::SECTION_KEYS),
             'sections.*.key'     => 'required|in:' . implode(',', JobTemplate::SECTION_KEYS),
@@ -227,7 +228,7 @@ class JobTemplateController extends Controller
 
         $theme = array_intersect_key($v['theme'], array_flip([
             'preset', 'primary', 'accent', 'background', 'surface', 'text', 'font', 'radius',
-            'buttonStyle', 'buttonShape', 'headerStyle', 'backgroundStyle', 'layout',
+            'buttonStyle', 'buttonShape', 'headerStyle', 'backgroundStyle', 'layout', 'mobileLayout',
         ]));
 
         return [

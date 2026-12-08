@@ -119,6 +119,8 @@
     Route::get('cv/shared/{code}/{signature}', [ProfileController::class, 'sharedCv'])->whereNumber('code');
     // PUBLIC profile: only for owners who opted in to logged-out visitors
     Route::get('public/profile/{code}', [ProfileController::class, 'publicProfile'])->whereNumber('code');
+    // PUBLIC post page for signed-out visitors: public posts only (a shared /posts/{uuid} link)
+    Route::get('public/posts/{uuid}', [\App\Http\Controllers\Posts\PostShareController::class, 'publicShow'])->whereUuid('uuid')->middleware('throttle:60,1');
     Route::get('cv/shared/{code}/{signature}/photo', [ProfileController::class, 'sharedCvPhoto'])->whereNumber('code');
 
     Route::middleware(['auth:sanctum', 'checkstatus'])->group(function () {
@@ -286,6 +288,16 @@
         Route::post('announcements/{id}/react', [\App\Http\Controllers\AnnouncementController::class, 'react'])->whereNumber('id')->middleware('planfeature:NETWORK_FEED');   // same plan rule as reacting to a post
         Route::delete('announcements/{id}/react', [\App\Http\Controllers\AnnouncementController::class, 'unreact'])->whereNumber('id');
         Route::get('posts/followed', [FollowController::class, 'getFollowedPosts']);
+
+        // FEED SHARING: one post's page, Share to Feed (repost), Save post (PostShareController)
+        Route::prefix('posts')->controller(\App\Http\Controllers\Posts\PostShareController::class)->group(function () {
+            Route::get('saved', 'saved');
+            Route::get('{uuid}', 'show')->whereUuid('uuid');
+            Route::post('{uuid}/repost', 'repost')->whereUuid('uuid')->middleware(['planfeature:NETWORK_FEED', 'throttle:20,1']);
+            Route::put('{uuid}/repost', 'updateRepost')->whereUuid('uuid')->middleware('throttle:30,1');
+            Route::post('{uuid}/save', 'save')->whereUuid('uuid')->middleware('throttle:60,1');
+            Route::delete('{uuid}/save', 'unsave')->whereUuid('uuid')->middleware('throttle:60,1');
+        });
 
         // Route::post('/post-attachment/{id}', [PostController::class, 'deleteIndividualPost']);
         //List clients base on rrofile
@@ -569,6 +581,9 @@
             $c = \App\Http\Controllers\System\ContactInquiryController::class;
             Route::get('/', [$c, 'index']);
             Route::get('/unread-count', [$c, 'unreadCount']);
+            // email answers from visitors: read from the business mailbox (also every minute by the scheduler)
+            Route::get('/mailbox', [$c, 'mailbox']);
+            Route::post('/check-mail', [$c, 'checkMail'])->middleware('throttle:6,1');
             Route::get('/{id}', [$c, 'show'])->whereNumber('id');
             Route::post('/{id}/read', [$c, 'setRead'])->whereNumber('id');
             Route::post('/{id}/status', [$c, 'setStatus'])->whereNumber('id');

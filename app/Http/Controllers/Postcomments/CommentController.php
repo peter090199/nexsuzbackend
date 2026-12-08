@@ -74,7 +74,7 @@ class CommentController extends Controller
         if (!$codes) {
             return [];
         }
-        $users = User::whereIn('code', $codes)->get(['code', 'fname', 'lname'])->keyBy('code');
+        $users = User::whereIn('code', $codes)->get(['code', 'fname', 'lname', 'role_code'])->keyBy('code');
         $pics = Userprofile::whereIn('code', $codes)->pluck('photo_pic', 'code');
 
         $out = [];
@@ -83,6 +83,7 @@ class CommentController extends Controller
             $out[$c] = [
                 'name' => $u ? trim($u->fname . ' ' . $u->lname) : 'Unknown user',
                 'pic'  => $pics->get($c) ?: self::defaultPic(),
+                'role' => $u->role_code ?? null,
             ];
         }
 
@@ -120,6 +121,7 @@ class CommentController extends Controller
             'status'         => $r->status,
             'code'           => $r->code,
             'fullname'       => $p['name'],
+            'role_code'      => $p['role'] ?? null,
             'profile_pic'    => $p['pic'],
             'comment'        => $r->comment,
             'attachment_url' => MediaUrl::normalize($r->attachment_url),
@@ -148,6 +150,7 @@ class CommentController extends Controller
             'status'          => $c->status,
             'code'            => $c->code,
             'fullname'        => $p['name'],
+            'role_code'       => $p['role'] ?? null,
             'profile_pic'     => $p['pic'],
             'comment'         => $c->comment,
             'attachment_url'  => MediaUrl::normalize($c->attachment_url),

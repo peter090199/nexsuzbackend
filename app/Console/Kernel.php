@@ -13,6 +13,9 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule): void
     {
         // $schedule->command('inspire')->hourly();
+
+        // Contact Inquiries: visitors' email answers come back into the conversation
+        $schedule->command('contact:fetch-replies')->everyMinute()->withoutOverlapping(5);
     }
 
     /**

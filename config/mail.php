@@ -127,6 +127,23 @@ return [
     ],
 
     /*
+    | Contact Inquiries: reading visitors' email answers back from the business mailbox (IMAP, read-only).
+    | The sign-in defaults to the contact SMTP mailbox; the host is derived from the SMTP host for Gmail and
+    | Hostinger when CONTACT_IMAP_HOST is empty. Nothing here is ever sent to the browser except the host name.
+    */
+    'contact_imap' => [
+        'enabled' => (bool) env('CONTACT_IMAP_ENABLED', true),
+        'host' => env('CONTACT_IMAP_HOST'),
+        'port' => (int) env('CONTACT_IMAP_PORT', 993),
+        'encryption' => env('CONTACT_IMAP_ENCRYPTION', 'ssl'),          // ssl | tls | none
+        'validate_cert' => (bool) env('CONTACT_IMAP_VALIDATE_CERT', true),
+        'username' => env('CONTACT_IMAP_USERNAME', env('CONTACT_MAIL_USERNAME', env('MAIL_USERNAME'))),
+        'password' => env('CONTACT_IMAP_PASSWORD', env('CONTACT_MAIL_PASSWORD', env('MAIL_PASSWORD'))),
+        'mailbox' => env('CONTACT_IMAP_MAILBOX', 'INBOX'),
+        'lookback_days' => (int) env('CONTACT_IMAP_LOOKBACK_DAYS', 7),   // how far back each check looks
+    ],
+
+    /*
     |--------------------------------------------------------------------------
     | Markdown Mail Settings
     |--------------------------------------------------------------------------
