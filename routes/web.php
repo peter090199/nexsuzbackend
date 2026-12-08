@@ -24,8 +24,10 @@ Route::get('/', function () {
 
 Broadcast::routes(['middleware' => ['auth:api']]);
 
-// shared post link: link-preview bots get Open Graph tags (public posts only), people are redirected to the app's post page
-Route::get('/p/{uuid}', [\App\Http\Controllers\Posts\PostShareController::class, 'og'])->whereUuid('uuid')->middleware('throttle:120,1');
+// shared post links. Old links on the API domain: 301 to the app's /p/{uuid} (FRONTEND_URL). Only this path; /api/* is untouched.
+Route::get('/p/{uuid}', [\App\Http\Controllers\Posts\PostShareController::class, 'legacyLink'])->whereUuid('uuid')->middleware('throttle:120,1');
+// Open Graph page of a post (public posts only), read by the frontend's web server for link-preview bots
+Route::get('/og/p/{uuid}', [\App\Http\Controllers\Posts\PostShareController::class, 'og'])->whereUuid('uuid')->middleware('throttle:240,1');
 
 // Sample pusher notify realtime
 Route::get('/pusher', function () {

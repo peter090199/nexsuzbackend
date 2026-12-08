@@ -26,12 +26,12 @@ use Illuminate\Support\Str;
  *   POST   posts/{uuid}/save            save           DELETE posts/{uuid}/save   unsave
  *   GET    posts/saved?page=            my saved posts, newest save first
  *   GET    public/posts/{uuid}          signed-out view: PUBLIC posts only, no personal data beyond the author's name/photo
- *   GET    /p/{uuid}  (web)             Open Graph page for link previews, people are redirected to the app
+ *   GET    /p/{uuid}  (web)             old shared links on the API domain: 301 to the app's /p/{uuid} (FRONTEND_URL)
+ *   GET    /og/p/{uuid}  (web)          Open Graph page of a post, read by the frontend's server for link-preview bots
  */
 class PostShareController extends Controller
 {
     private const PER_PAGE = 10;
-    private const BOTS = '/facebookexternalhit|facebot|meta-externalagent|meta-externalfetcher|linkedinbot|twitterbot|whatsapp|slackbot|telegrambot|discordbot|skypeuripreview|pinterest|embedly|googlebot|bingbot|redditbot|viber|line-poker|applebot/i';
 
     private function me(): string { return (string) Auth::user()->code; }
 
@@ -163,11 +163,21 @@ class PostShareController extends Controller
     public function publicShow(string $uuid): JsonResponse
     {
         $p = DB::table('posts')->where('posts_uuid', $uuid)->first();
-        $owner = $p ? DB::table('users')->where('code', $p->code)->first(['status']) : null;
-        if (!$p || (int) $p->status !== PostVisibility::PUBLIC || !$owner || $owner->status !== 'A') {
-            return response()->json(['success' => false, 'message' => 'This post is not public. Sign in to see it if it was shared with you.'], 404);
+        if (!PostSharing::isPubliclyVisible($p)) {
+            return response()->json(['success' => false, 'message' => 'This post is not available. It may have been deleted or made private.'], 404);
         }
         [$images, $videos] = PostSharing::media($p->posts_uuid);
+        $images = PostSharing::publicMedia($images);
+        $videos = PostSharing::publicMedia($videos);
+        // the original inside a repost: what a visitor needs to see it, never internal ids or account codes
+        $shared = null;
+        if ($p->is_repost) {
+            $shared = PostSharing::preview($root = ($p->shared_post_id ? (int) $p->shared_post_id : null), null, true);
+            if ($shared['available'] ?? false) {
+                $shared = array_intersect_key($shared, array_flip(['available', 'posts_uuid', 'fullname', 'photo_pic', 'caption', 'status', 'created_at']))
+                    + ['images' => PostSharing::publicMedia($shared['images']), 'videos' => PostSharing::publicMedia($shared['videos'])];
+            }
+        }
         $a = PostSharing::authors([$p->code])[(string) $p->code];
         $summary = \App\Helpers\ReactionSummary::forPost((int) $p->id, null);
         $root = $p->is_repost ? ($p->shared_post_id ? (int) $p->shared_post_id : null) : (int) $p->id;
@@ -178,24 +188,42 @@ class PostShareController extends Controller
             'reaction_summary' => ['total' => $summary['total'], 'breakdown' => $summary['breakdown'], 'mine' => null],
             'comments_count' => PostSharing::commentTotal($p->posts_uuid),
             'shares_count' => $root ? DB::table('posts')->where('is_repost', 1)->where('shared_post_id', $root)->count() : 0,
-            'is_repost' => (bool) $p->is_repost, 'shared' => $p->is_repost ? PostSharing::preview($root, null, true) : null,
+            'is_repost' => (bool) $p->is_repost, 'shared' => $shared,
+            'can_share' => !$p->is_repost || (bool) ($shared['available'] ?? false),
             'permalink' => PostSharing::permalink($p->posts_uuid), 'share_url' => PostSharing::shareUrl($p->posts_uuid),
         ]])->header('Cache-Control', 'no-store');
     }
 
     /**
-     * /p/{uuid}: the link people paste into Facebook, Messenger, WhatsApp, LinkedIn or email.
-     * Link-preview bots get Open Graph tags (public posts only); people are sent straight to the app's post page.
+     * /p/{uuid} on the API domain (links shared before the move, e.g. https://api.nexsuz.com/p/{uuid}): a permanent
+     * redirect to the app's address, https://nexsuz.com/p/{uuid}, for people and link-preview bots alike.
+     * Only this path is redirected (never /api/*). If FRONTEND_URL is this same host the redirect would loop, so the
+     * Open Graph page is shown instead.
+     */
+    public function legacyLink(Request $request, string $uuid)
+    {
+        $target = PostSharing::permalink($uuid);
+        $targetHost = strtolower((string) parse_url($target, PHP_URL_HOST)) . ':' . (parse_url($target, PHP_URL_PORT) ?: '');
+        $hereHost = strtolower($request->getHost()) . ':' . ($request->getPort() && !in_array((int) $request->getPort(), [80, 443], true) ? $request->getPort() : '');
+        if (rtrim($targetHost, ':') === rtrim($hereHost, ':')) {
+            return $this->og($request, $uuid);
+        }
+
+        return redirect()->away($target, 301)->header('Cache-Control', 'public, max-age=86400');
+    }
+
+    /**
+     * /og/p/{uuid}: the Open Graph page of a post (title, text, picture, and og:url = the app's /p/{uuid} address).
+     * The frontend's web server returns this to Facebook, Messenger, WhatsApp, LinkedIn, ... when they read a shared
+     * https://nexsuz.com/p/{uuid} link (the Angular app itself has no tags). Public posts only; anything else gets a
+     * generic page that says nothing about the post.
      */
     public function og(Request $request, string $uuid)
     {
         $target = PostSharing::permalink($uuid);
-        if (!preg_match(self::BOTS, (string) $request->userAgent())) {
-            return redirect()->away($target, 302);
-        }
 
         $p = DB::table('posts')->where('posts_uuid', $uuid)->first();
-        $public = $p && (int) $p->status === PostVisibility::PUBLIC;
+        $public = PostSharing::isPubliclyVisible($p);
         try {
             $site = (string) (app(\App\Services\BusinessProfileService::class)->record()['business_name'] ?? '') ?: 'NEXSUZ';
         } catch (\Throwable) {
@@ -203,9 +231,8 @@ class PostShareController extends Controller
         }
         $title = $site;
         $description = 'See this post on ' . $site . '.';
-        // og:url is this page, not the app's page: Facebook re-reads whatever og:url names, and the app's own page has
-        // no preview tags. People opening this address are sent on to the app (above).
-        $url = PostSharing::shareUrl($uuid);
+        // og:url and canonical: the app's public address. Its web server answers bots with this same page.
+        $url = $target;
         $image = null;
         if ($public) {
             $author = PostSharing::authors([$p->code])[(string) $p->code]['fullname'] ?? 'Someone';

@@ -166,7 +166,7 @@ class PostSharingApiTest extends TestCase
         $this->assertSame(1, $feed[$this->post['public']->posts_uuid]['shares_count']);
         $this->assertTrue($feed[$this->post['public']->posts_uuid]['can_share']);
         $this->assertFalse($feed[$this->post['friends']->posts_uuid]['can_share']);
-        $this->assertStringEndsWith('/posts/' . $uuid, $feed[$uuid]['permalink']);
+        $this->assertStringEndsWith('/p/' . $uuid, $feed[$uuid]['permalink']);
     }
 
     // ---------------------------------------------------------------- save
@@ -187,42 +187,89 @@ class PostSharingApiTest extends TestCase
         $this->postJson("/api/posts/$uuid/save")->assertNotFound();
     }
 
-    // ---------------------------------------------------------------- link previews
+    // ---------------------------------------------------------------- public links and link previews
 
-    public function test_link_preview_page_shows_public_posts_only_and_people_are_redirected(): void
+    private function frontend(string $uuid): string
     {
-        $this->app['auth']->forgetGuards();
-        $this->get('/p/' . $this->post['public']->posts_uuid, ['User-Agent' => 'Mozilla/5.0 Chrome'])
-            ->assertRedirect(rtrim(config('app.frontend_url'), '/') . '/posts/' . $this->post['public']->posts_uuid);
-
-        $bot = ['User-Agent' => 'facebookexternalhit/1.1'];
-        $this->get('/p/' . $this->post['public']->posts_uuid, $bot)->assertOk()
-            ->assertSee('property="og:title"', false)->assertSee('Share test public', false);
-        $this->get('/p/' . $this->post['private']->posts_uuid, $bot)->assertOk()->assertDontSee('Share test private', false);
-        $this->get('/p/' . $this->post['friends']->posts_uuid, $bot)->assertOk()->assertDontSee('Share test friends', false);
+        return rtrim(config('app.frontend_url'), '/') . '/p/' . $uuid;
     }
 
-    public function test_link_preview_has_every_open_graph_tag_and_points_at_itself(): void
+    public function test_old_api_links_redirect_permanently_to_the_app_address_for_everyone(): void
+    {
+        config(['app.url' => 'https://api.nexsuz.test', 'app.frontend_url' => 'https://nexsuz.test']);
+        $this->app['auth']->forgetGuards();
+        $uuid = $this->post['public']->posts_uuid;
+        foreach (['Mozilla/5.0 Chrome', 'facebookexternalhit/1.1'] as $ua) {
+            $res = $this->get('https://api.nexsuz.test/p/' . $uuid, ['User-Agent' => $ua]);
+            $res->assertStatus(301)->assertRedirect('https://nexsuz.test/p/' . $uuid);
+        }
+        // the API itself is never redirected
+        $this->getJson('https://api.nexsuz.test/api/public/posts/' . $uuid)->assertOk();
+        // not a post address: no redirect
+        $this->get('https://api.nexsuz.test/p/not-a-uuid')->assertNotFound();
+    }
+
+    public function test_no_redirect_loop_when_the_app_and_the_api_share_a_host(): void
+    {
+        config(['app.url' => 'https://nexsuz.test', 'app.frontend_url' => 'https://nexsuz.test']);
+        $this->app['auth']->forgetGuards();
+        $this->get('https://nexsuz.test/p/' . $this->post['public']->posts_uuid)->assertOk()->assertSee('property="og:title"', false);
+    }
+
+    public function test_link_preview_has_every_open_graph_tag_with_the_app_address(): void
     {
         $this->app['auth']->forgetGuards();
         $uuid = $this->post['public']->posts_uuid;
-        $html = $this->get('/p/' . $uuid, ['User-Agent' => 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)'])
-            ->assertOk()->getContent();
+        $html = $this->get('/og/p/' . $uuid, ['User-Agent' => 'facebookexternalhit/1.1'])->assertOk()->getContent();
 
         $og = [];
         preg_match_all('/<meta property="og:([a-z:_]+)" content="([^"]*)"/', $html, $m, PREG_SET_ORDER);
         foreach ($m as $row) { $og[$row[1]] = html_entity_decode($row[2]); }
 
-        // og:url is this preview page (Facebook re-reads the og:url page; the app's own page has no tags)
-        $this->assertSame(rtrim(config('app.url'), '/') . '/p/' . $uuid, $og['url'] ?? null);
+        $this->assertSame($this->frontend($uuid), $og['url'] ?? null);
+        $this->assertStringContainsString('<link rel="canonical" href="' . $this->frontend($uuid) . '">', $html);
         $this->assertSame('article', $og['type'] ?? null);
         $this->assertStringContainsString('Olive Sharer', $og['title'] ?? '');
         $this->assertSame('Share test public', $og['description'] ?? null);
-        // a post without a photo still gets a picture (the logo), as a full address
         $this->assertMatchesRegularExpression('#^https?://#', $og['image'] ?? '');
+    }
 
-        // Meta's newer crawler is a bot too; a hidden post shows nothing of its own, but still a valid preview
-        $hidden = $this->get('/p/' . $this->post['private']->posts_uuid, ['User-Agent' => 'meta-externalagent/1.1'])->assertOk();
-        $hidden->assertDontSee('Share test private', false)->assertDontSee('Olive', false)->assertSee('property="og:image"', false);
+    public function test_link_preview_never_shows_a_hidden_post(): void
+    {
+        $this->app['auth']->forgetGuards();
+        foreach (['private', 'friends'] as $kind) {
+            $this->get('/og/p/' . $this->post[$kind]->posts_uuid)->assertOk()
+                ->assertDontSee('Share test ' . $kind, false)->assertDontSee('Olive', false)->assertSee('property="og:image"', false);
+        }
+        // made private after it was shared: the preview stops showing it
+        DB::table('posts')->where('id', $this->post['public']->id)->update(['status' => 0]);
+        $this->get('/og/p/' . $this->post['public']->posts_uuid)->assertOk()->assertDontSee('Share test public', false);
+    }
+
+    public function test_visitors_see_public_posts_without_internal_ids_and_lose_access_when_made_private(): void
+    {
+        $this->as($this->friend);
+        $repost = $this->repost($this->post['public']->posts_uuid, ['caption' => 'Look', 'status' => 1])->json('data.posts_uuid');
+        DB::table('attachmentposts')->insert(['code' => $this->owner->code, 'transNo' => 0, 'posts_uuind' => '', 'posts_uuid' => $this->post['public']->posts_uuid,
+            'path_url' => 'uploads/posts/x.png', 'posts_type' => 'image', 'status' => 1]);
+
+        $this->app['auth']->forgetGuards();
+        $own = $this->getJson('/api/public/posts/' . $this->post['public']->posts_uuid)->assertOk();
+        $own->assertJsonPath('data.permalink', $this->frontend($this->post['public']->posts_uuid))
+            ->assertJsonPath('data.share_url', $this->frontend($this->post['public']->posts_uuid));
+        $this->assertSame(['path_url', 'posts_type'], array_keys($own->json('data.images.0')));
+        foreach (['id', 'code', 'author_code', 'is_owner', 'email'] as $key) { $own->assertJsonMissingPath('data.' . $key); }
+
+        $shared = $this->getJson('/api/public/posts/' . $repost)->assertOk()->json('data.shared');
+        $this->assertTrue($shared['available']);
+        $this->assertArrayNotHasKey('id', $shared);
+        $this->assertArrayNotHasKey('author_code', $shared);
+        $this->assertSame(['path_url', 'posts_type'], array_keys($shared['images'][0]));
+
+        DB::table('posts')->where('id', $this->post['public']->id)->update(['status' => 0]);
+        $this->getJson('/api/public/posts/' . $this->post['public']->posts_uuid)->assertNotFound();
+        $this->getJson('/api/public/posts/' . $repost)->assertOk()->assertJsonPath('data.shared.available', false);
+        DB::table('posts')->where('id', $this->post['public']->id)->delete();
+        $this->getJson('/api/public/posts/' . $this->post['public']->posts_uuid)->assertNotFound();
     }
 }

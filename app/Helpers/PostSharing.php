@@ -37,16 +37,36 @@ class PostSharing
         return $root && (int) $root->status === PostVisibility::PUBLIC && PostVisibility::canView($root->code, $root->status, $viewerCode);
     }
 
-    /** the permanent page of a post in the app (Angular route /posts/{uuid}) */
+    /**
+     * The permanent, public address of a post: the app's /p/{uuid} page (FRONTEND_URL, e.g. https://nexsuz.com/p/{uuid}).
+     * Anyone may open it; a visitor sees the post only when it is public.
+     */
     public static function permalink(string $uuid): string
     {
-        return rtrim((string) config('app.frontend_url'), '/') . '/posts/' . $uuid;
+        return rtrim((string) config('app.frontend_url'), '/') . '/p/' . $uuid;
     }
 
-    /** the link given to other sites: the API's /p/{uuid} serves Open Graph tags to link-preview bots, then redirects */
+    /**
+     * The link given to other sites (Facebook, Messenger, ...): the same canonical address. On the live site the
+     * frontend's web server hands link-preview bots the Open Graph page (API: /og/p/{uuid}) for that address.
+     */
     public static function shareUrl(string $uuid): string
     {
-        return rtrim((string) config('app.url'), '/') . '/p/' . $uuid;
+        return self::permalink($uuid);
+    }
+
+    /** a post's pictures and videos for signed-out visitors: the address and type only (no ids, codes or authors) */
+    public static function publicMedia($rows): array
+    {
+        return collect($rows)->map(fn ($m) => ['path_url' => $m->path_url ?? null, 'posts_type' => $m->posts_type ?? null])->values()->all();
+    }
+
+    /** a post a signed-out visitor may see: public, and its author's account is active */
+    public static function isPubliclyVisible(?object $p): bool
+    {
+        if (!$p || (int) $p->status !== PostVisibility::PUBLIC) { return false; }
+
+        return DB::table('users')->where('code', $p->code)->value('status') === 'A';
     }
 
     public static function commentTotal(string $postUuid): int
